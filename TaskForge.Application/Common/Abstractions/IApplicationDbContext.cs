@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using TaskForge.Application.Common.Idempotency;
 using TaskForge.Application.Common.Outbox;
 using TaskForge.Domain.Comments;
 using TaskForge.Domain.Labels;
@@ -26,6 +27,10 @@ public interface IApplicationDbContext
     DbSet<TaskComment> TaskComments { get; }
 
     DbSet<Label> Labels { get; }
+
+    DbSet<RefreshToken> RefreshTokens { get; }
+
+    DbSet<IdempotencyRecord> IdempotencyRecords { get; }
 
     DbSet<OutboxMessage> OutboxMessages { get; }
 

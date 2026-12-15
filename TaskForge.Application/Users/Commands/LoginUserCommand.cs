@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using TaskForge.Application.Common;
 using TaskForge.Application.Common.Abstractions;
 using TaskForge.Application.Common.Models;
+using TaskForge.Domain.Users;
 
 namespace TaskForge.Application.Users.Commands;
 
@@ -23,15 +24,18 @@ public sealed class LoginUserCommandHandler : IRequestHandler<LoginUserCommand, 
     private readonly IApplicationDbContext _db;
     private readonly IPasswordHasher _passwordHasher;
     private readonly ITokenService _tokenService;
+    private readonly IDateTime _dateTime;
 
     public LoginUserCommandHandler(
         IApplicationDbContext db,
         IPasswordHasher passwordHasher,
-        ITokenService tokenService)
+        ITokenService tokenService,
+        IDateTime dateTime)
     {
         _db = db;
         _passwordHasher = passwordHasher;
         _tokenService = tokenService;
+        _dateTime = dateTime;
     }
 
     public async Task<Result<AuthResult>> Handle(LoginUserCommand request, CancellationToken cancellationToken)
@@ -48,7 +52,18 @@ public sealed class LoginUserCommandHandler : IRequestHandler<LoginUserCommand, 
         }
 
         var token = _tokenService.GenerateToken(user.Id, user.Email, user.DisplayName);
+        var refreshToken = _tokenService.GenerateRefreshToken();
 
-        return Result.Success(new AuthResult(user.Id, user.Email, user.DisplayName, token.Token, token.ExpiresAt));
+        _db.RefreshTokens.Add(new RefreshToken
+        {
+            UserId = user.Id,
+            TokenHash = RefreshToken.Hash(refreshToken),
+            CreatedAt = _dateTime.UtcNow,
+            ExpiresAt = _dateTime.UtcNow.Add(RefreshToken.Lifetime)
+        });
+
+        await _db.SaveChangesAsync(cancellationToken);
+
+        return Result.Success(new AuthResult(user.Id, user.Email, user.DisplayName, token.Token, token.ExpiresAt, refreshToken));
     }
 }

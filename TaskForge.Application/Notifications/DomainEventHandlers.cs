@@ -1,5 +1,6 @@
 using MediatR;
 using Microsoft.Extensions.Logging;
+using TaskForge.Domain.Comments.Events;
 using TaskForge.Domain.Projects.Events;
 using TaskForge.Domain.Tasks.Events;
 
@@ -61,6 +62,41 @@ public sealed class MemberJoinedProjectEventHandler : INotificationHandler<Membe
             notification.UserId,
             notification.ProjectId,
             notification.Role);
+
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class TaskCommentAddedEventHandler : INotificationHandler<TaskCommentAddedEvent>
+{
+    private readonly ILogger<TaskCommentAddedEventHandler> _logger;
+
+    public TaskCommentAddedEventHandler(ILogger<TaskCommentAddedEventHandler> logger) => _logger = logger;
+
+    public Task Handle(TaskCommentAddedEvent notification, CancellationToken cancellationToken)
+    {
+        _logger.LogInformation(
+            "User {AuthorId} commented on task {TaskItemId} in project scope",
+            notification.AuthorId,
+            notification.TaskItemId);
+
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class TaskCommentDeletedEventHandler : INotificationHandler<TaskCommentDeletedEvent>
+{
+    private readonly ILogger<TaskCommentDeletedEventHandler> _logger;
+
+    public TaskCommentDeletedEventHandler(ILogger<TaskCommentDeletedEventHandler> logger) => _logger = logger;
+
+    public Task Handle(TaskCommentDeletedEvent notification, CancellationToken cancellationToken)
+    {
+        _logger.LogInformation(
+            "Comment by {AuthorId} on task {TaskItemId} deleted by {DeletedById}",
+            notification.AuthorId,
+            notification.TaskItemId,
+            notification.DeletedById);
 
         return Task.CompletedTask;
     }

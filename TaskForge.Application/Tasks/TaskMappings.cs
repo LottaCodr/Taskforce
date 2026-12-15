@@ -1,3 +1,4 @@
+using TaskForge.Application.Labels;
 using TaskForge.Domain.Tasks;
 
 namespace TaskForge.Application.Tasks;
@@ -17,7 +18,11 @@ public static class TaskMappings
         task.DueDate,
         task.CreatedAt,
         task.UpdatedAt,
-        task.CompletedAt);
+        task.CompletedAt,
+        task.Labels
+            .OrderBy(l => l.Name)
+            .Select(l => l.ToResult())
+            .ToList());
 
     public static TaskSummaryResult ToSummary(this TaskItem task, string projectKey) => new(
         task.ProjectId,
@@ -28,5 +33,9 @@ public static class TaskMappings
         task.Priority.ToString(),
         task.AssigneeId,
         task.DueDate,
-        task.UpdatedAt);
+        task.UpdatedAt,
+        task.Labels
+            .OrderBy(l => l.Name)
+            .Select(l => l.ToResult())
+            .ToList());
 }

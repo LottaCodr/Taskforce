@@ -60,7 +60,9 @@ public sealed class UpdateTaskCommandHandler : IRequestHandler<UpdateTaskCommand
             throw new ForbiddenException(TaskErrors.NoWritePermission.Message);
         }
 
-        var task = await _db.Tasks.FirstOrDefaultAsync(
+        var task = await _db.Tasks
+            .Include(t => t.Labels)
+            .FirstOrDefaultAsync(
             t => t.ProjectId == request.ProjectId && t.TaskNumber == request.TaskNumber,
             cancellationToken)
             ?? throw new NotFoundException($"Task '{project.Key}-{request.TaskNumber}' was not found.");

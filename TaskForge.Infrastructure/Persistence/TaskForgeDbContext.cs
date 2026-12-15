@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore.Storage;
 using TaskForge.Application.Common.Abstractions;
 using TaskForge.Application.Common.Outbox;
 using TaskForge.Domain.Common;
+using TaskForge.Domain.Comments;
+using TaskForge.Domain.Labels;
 using TaskForge.Domain.Projects;
 using TaskForge.Domain.Tasks;
 using TaskForge.Domain.Users;
@@ -33,6 +35,10 @@ public class TaskForgeDbContext : DbContext, IApplicationDbContext
     public DbSet<ProjectMember> ProjectMembers => Set<ProjectMember>();
 
     public DbSet<TaskItem> Tasks => Set<TaskItem>();
+
+    public DbSet<TaskComment> TaskComments => Set<TaskComment>();
+
+    public DbSet<Label> Labels => Set<Label>();
 
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 

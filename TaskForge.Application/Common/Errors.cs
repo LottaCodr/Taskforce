@@ -32,3 +32,21 @@ public static class TaskErrors
 
     public static readonly Error UserNotFound = new("tasks.user_not_found", "The specified user was not found.");
 }
+
+public static class CommentErrors
+{
+    public static readonly Error NotFound = new("comments.not_found", "The comment was not found.");
+
+    public static readonly Error NotAuthor = new("comments.not_author", "Only the comment author can edit it.");
+
+    public static readonly Error NoDeletePermission = new("comments.no_delete_permission", "Only the comment author or a project admin can delete this comment.");
+}
+
+public static class LabelErrors
+{
+    public static readonly Error NotFound = new("labels.not_found", "One or more labels were not found in this project.");
+
+    public static readonly Error DuplicateName = new("labels.duplicate_name", "A label with this name already exists in the project.");
+
+    public static readonly Error NoManagePermission = new("labels.no_manage_permission", "Your role does not allow managing labels.");
+}

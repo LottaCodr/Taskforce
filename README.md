@@ -2,8 +2,8 @@
 
 A production-shaped, multi-project task management service built with Clean
 Architecture, CQRS and the transactional outbox pattern. It compiles, it is
-tested (49 tests), and it runs — the API in this workspace is live on the
-preview port.
+tested (73 tests), and it runs — every push and pull request to `main` is
+built and tested by GitHub Actions CI.
 
 ---
 
@@ -83,6 +83,24 @@ persistence only through `IApplicationDbContext`, auth only through
 - `PATCH .../tasks/{n}/status` — workflow-enforced transitions (422 on violation).
 - `PATCH .../tasks/{n}/assignee` — assign a project member, or unassign.
 - `PUT .../tasks/{n}` — update title/description/priority/due date.
+- `PUT .../tasks/{n}/labels` — replace the task's label set (labels must belong
+  to the project; max 20 per task).
+- `GET .../tasks?search=&labelId=` — task list filtered by title/description
+  text and/or by label, on top of the status/assignee filters.
+
+**Comments**
+- `POST /api/projects/{id}/tasks/{n}/comments` — comment as a writing role;
+  body trimmed and validated (max 2000 chars).
+- `GET .../comments` — chronological, paged.
+- `PUT .../comments/{id}` — edit; **author only**.
+- `DELETE .../comments/{id}` — delete; the author or a project Owner/Admin.
+
+**Labels**
+- `POST /api/projects/{id}/labels` — create (Owner/Admin); name unique per
+  project, optional color.
+- `GET /api/projects/{id}/labels` — list, ordered by name.
+- `DELETE /api/projects/{id}/labels/{labelId}` — delete and detach from every
+  task (Owner/Admin).
 
 **Workflow (the actual business rules)**
 ```
@@ -157,8 +175,11 @@ HTTP → ExceptionHandlingMiddleware → auth → endpoint (minimal API)
 
 ```
 dotnet build TaskForge.sln     # builds clean, 0 warnings
-dotnet test  TaskForge.sln     # 49 tests, all passing
+dotnet test  TaskForge.sln     # 73 tests, all passing
 ```
+
+CI (`.github/workflows/ci.yml`) runs the same build + test on every push and
+pull request targeting `main`, and reports failed tests as annotations.
 
 - **Unit (domain)**: workflow state machine, invariant enforcement, event
   payloads, membership rules, key generation.

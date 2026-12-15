@@ -2,8 +2,8 @@
 
 A production-shaped, multi-project task management service built with Clean
 Architecture, CQRS and the transactional outbox pattern. It compiles, it is
-tested (49 tests), and it runs — the API in this workspace is live on the
-preview port.
+tested (73 tests), and it runs — every push and pull request to `main` is
+built and tested by GitHub Actions CI.
 
 ---
 
@@ -175,8 +175,11 @@ HTTP → ExceptionHandlingMiddleware → auth → endpoint (minimal API)
 
 ```
 dotnet build TaskForge.sln     # builds clean, 0 warnings
-dotnet test  TaskForge.sln     # 49 tests, all passing
+dotnet test  TaskForge.sln     # 73 tests, all passing
 ```
+
+CI (`.github/workflows/ci.yml`) runs the same build + test on every push and
+pull request targeting `main`, and reports failed tests as annotations.
 
 - **Unit (domain)**: workflow state machine, invariant enforcement, event
   payloads, membership rules, key generation.

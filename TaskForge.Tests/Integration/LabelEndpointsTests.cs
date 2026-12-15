@@ -109,8 +109,11 @@ public class LabelEndpointsTests : IDisposable
             $"/api/projects/{project.Id}/tasks/{labelled.TaskNumber}/labels",
             new { labelIds = new[] { label.Id } });
 
-        var list = await client.GetFromJsonAsync<JsonElement>(
-            $"/api/projects/{project.Id}/tasks?labelId={label.Id}");
+        var response = await client.GetAsync($"/api/projects/{project.Id}/tasks?labelId={label.Id}");
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.True(response.IsSuccessStatusCode, $"GET tasks?labelId -> {(int)response.StatusCode}: {body}");
+
+        var list = JsonDocument.Parse(body).RootElement;
 
         Assert.Equal(1, list.GetProperty("items").GetArrayLength());
         Assert.Equal(
@@ -126,8 +129,11 @@ public class LabelEndpointsTests : IDisposable
         await TestHelpers.CreateTaskAsync(client, project.Id, "Fix the login bug");
         await TestHelpers.CreateTaskAsync(client, project.Id, "Write the documentation");
 
-        var list = await client.GetFromJsonAsync<JsonElement>(
-            $"/api/projects/{project.Id}/tasks?search=login");
+        var response = await client.GetAsync($"/api/projects/{project.Id}/tasks?search=login");
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.True(response.IsSuccessStatusCode, $"GET tasks?search -> {(int)response.StatusCode}: {body}");
+
+        var list = JsonDocument.Parse(body).RootElement;
 
         Assert.Equal(1, list.GetProperty("items").GetArrayLength());
         Assert.Equal(

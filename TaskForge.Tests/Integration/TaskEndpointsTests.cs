@@ -156,9 +156,12 @@ public class TaskEndpointsTests : IDisposable
 
         var response = await client.GetAsync($"/api/projects/{project.Id}/tasks?status={TaskStatus.Todo}");
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.True(response.IsSuccessStatusCode, $"GET tasks?status -> {(int)response.StatusCode}: {body}");
 
-        var page = await response.Content.ReadFromJsonAsync<PagedList<TaskSummaryResult>>();
+        var page = JsonSerializer.Deserialize<PagedList<TaskSummaryResult>>(
+            body,
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
         var item = Assert.Single(page!.Items);
         Assert.Equal("First", item.Title);
         Assert.Equal("TF-1", item.Key);

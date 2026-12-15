@@ -79,7 +79,7 @@ public sealed class GetProjectTasksQueryHandler
         var labelRows = await _db.Tasks
             .AsNoTracking()
             .Where(t => taskIds.Contains(t.Id))
-            .SelectMany(t => t.Labels.Select(l => new { TaskId = t.Id, l.Id, l.Name, l.Color }))
+            .SelectMany(t => t.Labels, (t, l) => new { TaskId = t.Id, l.Id, l.Name, l.Color })
             .ToListAsync(cancellationToken);
 
         var labelsByTask = labelRows

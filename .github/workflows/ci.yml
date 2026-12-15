@@ -39,4 +39,28 @@ jobs:
         run: dotnet build TaskForge.sln --configuration Release --no-restore
 
       - name: Test
-        run: dotnet test TaskForge.sln --configuration Release --no-build --verbosity normal
+        run: dotnet test TaskForge.sln --configuration Release --no-build --logger "trx;LogFileName=test-results.trx" --results-directory TestResults
+
+      - name: Report test failures
+        if: failure()
+        run: |
+          python3 - <<'EOF'
+          import glob
+          import xml.etree.ElementTree as ET
+
+          ns = "{http://microsoft.com/schemas/VisualStudio/TeamTest/2010}"
+          files = glob.glob("TestResults/*.trx")
+          if not files:
+              print("::error title=Tests::No TRX results file was produced")
+          for f in files:
+              root = ET.parse(f).getroot()
+              for r in root.iter(ns + "UnitTestResult"):
+                  if r.get("outcome") != "Failed":
+                      continue
+                  name = r.get("testName", "?")
+                  msg = ""
+                  node = r.find(f"{ns}Output/{ns}ErrorInfo/{ns}Message")
+                  if node is not None and node.text:
+                      msg = node.text.strip().splitlines()[0][:300]
+                  print(f"::error title=Test failed::{name} -- {msg}")
+          EOF

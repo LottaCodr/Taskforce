@@ -127,8 +127,8 @@ pdf.set_text_color(30, 30, 30)
 pdf.set_font("Helvetica", "", 10)
 pdf.multi_cell(0, 5.2,
     "Task/Project Management API  |  .NET 9 / C# 13  |  Clean Architecture + CQRS + Transactional Outbox\n"
-    "Repository: github.com/LottaCodr/Taskforce  |  Status: merged to main  |  Date: 15 December 2026\n"
-    "Test suite: 73 tests (unit + integration), green in GitHub Actions CI", align="C")
+    "Repository: github.com/LottaCodr/Taskforce  |  Status: PRs #1-#3 merged; PR #4 ready  |  Date: 15 December 2026\n"
+    "Test suite: 87 tests (unit + integration), green in GitHub Actions CI", align="C")
 pdf.ln(6)
 
 # ---------------------------------------------------------------- 1
@@ -138,13 +138,16 @@ p("TaskForge is a production-shaped multi-project task management service: a RES
   "and project-scoped labels with text search. It is built in .NET 9 with Clean Architecture, "
   "CQRS (MediatR), FluentValidation, EF Core and JWT auth.")
 p("The goal of the build was never a scaffold. Every module is wired, validated and exercised: the "
-  "suite holds 73 tests (49 pre-existing + 24 added with the comments/labels features), integration "
-  "tests run the real HTTP pipeline against a private SQLite database, and every push and pull "
-  "request to `main` is built and tested by GitHub Actions. The codebase carries its own design "
-  "rationale; this briefing consolidates it for stakeholders and future maintainers.")
-p("Deliverables landed as two pull requests: **PR #1** imported the TaskForge source, and **PR #2** "
-  "added the CI pipeline plus two feature sets (task comments; labels & search) with their tests, "
-  "migration and documentation. Both are merged into `main`.")
+  "suite holds 87 tests (49 original + 24 added with the comments/labels features + 6 with concurrency "
+  "hardening + 8 with auth hardening), integration tests run the real HTTP pipeline against a private "
+  "SQLite database, and every push and pull request to `main` is built and tested by GitHub Actions. "
+  "The codebase carries its own design rationale; this briefing consolidates it for stakeholders and "
+  "future maintainers.")
+p("Deliverables landed as four pull requests: **PR #1** imported the TaskForge source; **PR #2** added "
+  "the CI pipeline plus two feature sets (task comments; labels & search); **PR #3** closed the two "
+  "review-cited concurrency findings (outbox leasing/claims and atomic task numbering); **PR #4** closed "
+  "the authentication findings (refresh tokens with reuse detection, per-IP rate limiting, idempotency "
+  "keys). PRs #1-#3 are merged into `main`; PR #4 is green in CI and ready to merge.")
 
 # ---------------------------------------------------------------- 2
 h1("2. What the Product Does")
@@ -153,8 +156,9 @@ h2("2.1 Identity & Access")
 bullets([
     "`POST /api/auth/register` - validated registration, PBKDF2 password hashing, JWT issued on success.",
     "`POST /api/auth/login` - constant failure mode for 'unknown email' and 'wrong password' (no account enumeration).",
+    "`POST /api/auth/refresh` / `POST /api/auth/logout` - refresh-token rotation with reuse detection and idempotent revocation (details in 4.10).",
     "`GET /api/users/me` - authenticated profile.",
-    "Auth is stateless JWT bearer (HMAC-SHA256), 30-second clock skew tolerance.",
+    "Auth is stateless JWT bearer (HMAC-SHA256), 30-second clock skew tolerance; auth endpoints are rate limited per IP (10/min -> 429).",
 ])
 
 h2("2.2 Projects & Membership")
@@ -176,7 +180,7 @@ table(
 
 h2("2.3 Tasks & Workflow")
 bullets([
-    "Tasks are numbered per project (`TF-1`, `TF-2`, ...) with a unique index on (ProjectId, TaskNumber) as the race arbiter.",
+    "Tasks are numbered per project (`TF-1`, `TF-2`, ...) via a per-project counter claimed with atomic UPDATEs; a unique index on (ProjectId, TaskNumber) is the last-line arbiter.",
     "Title/description/priority/due date are editable; tasks can be assigned to project members or unassigned.",
     "Status changes are enforced by a state machine in the aggregate (422 on violation); entering `Done` stamps `CompletedAt`, leaving it clears the stamp.",
 ])
@@ -233,7 +237,7 @@ numbered([
     "The MediatR pipeline runs `LoggingBehavior` then `ValidationBehavior` (fail fast, all failures at once, HTTP 400).",
     "The handler loads the aggregate, checks role policy via `ProjectPermissions`, and mutates through domain methods (invariants throw `DomainException` -> 422).",
     "`SaveChangesAsync` wraps the state change **and** the serialized domain events (`OutboxMessages` rows) in one database transaction.",
-    "A background `OutboxDispatcher` polls the rows, publishes each as a MediatR notification, and marks it processed with retry bookkeeping (at-least-once).",
+    "A background `OutboxDispatcher` claims rows with a conditional UPDATE and a two-minute lease, publishes each as a MediatR notification, and dead-letters it after five failed attempts - one message, one worker.",
     "Notification handlers (logging today; email/webhooks tomorrow) react without being on the write path.",
 ])
 
@@ -279,7 +283,7 @@ decision(
 bullets([
     "Rejected alternative: `await mediator.Publish(...)` after SaveChanges - a second, non-transactional step; a crash in between drops the event forever.",
     "Rejected alternative: `TransactionScope`/ambient transactions - couples to System.Transactions, awkward in async, useless across stores.",
-    "The dispatcher polls the table: crude, but observable, retryable and dependency-free. When it is outgrown, one class changes.",
+    "The dispatcher claims rows with a conditional UPDATE and a two-minute lease: a second worker sees the claim and moves on; crashed workers lose the lease and the row is retried, then dead-lettered after five attempts.",
 ])
 
 h2("4.3 Failure Model")
@@ -324,12 +328,14 @@ decision(
 
 h2("4.8 Task Numbering")
 decision(
-    "COUNT(*)+1 per project, with a unique index as the final arbiter",
-    "Per-project numbering keeps human keys short (`TF-42`). The unique index on (ProjectId, TaskNumber) makes "
-    "two racing requests fail loudly on one side instead of corrupting data. The honest limitation: under heavy "
-    "concurrent creation the loser retries; the documented next step is a DB sequence/serial column or a "
-    "conditional insert.",
-    "readable identifiers today, a documented race window (fail-loud, never corrupt) to close with a sequence later.")
+    "Per-project counter claimed with atomic UPDATEs",
+    "Per-project numbering keeps human keys short (`TF-42`). `Project.NextTaskNumber` is claimed with a "
+    "conditional UPDATE (affected-row count is the claim), bounded-retry on collision, and the unique index "
+    "on (ProjectId, TaskNumber) remains the last-line arbiter. The earlier COUNT(*)+1 scheme had a race "
+    "window under concurrent creates; the claim makes the number allocation serialized per project without "
+    "holding a transaction open.",
+    "one extra UPDATE per create; bought collision-free numbering under real concurrency, pinned by an "
+    "integration test.")
 
 h2("4.9 EF Translation Discipline")
 decision(
@@ -349,6 +355,18 @@ decision(
     "(`CanWrite`, `CanManageMembers`) and are reused by every handler, so a role change cannot silently "
     "diverge between endpoints.",
     None)
+bullets([
+    "**Refresh tokens** are issued at register/login: random 32 bytes, stored only as SHA-256 hashes with a "
+    "7-day lifetime. `/auth/refresh` rotates the pair and links old to new (`ReplacedByHash`); presenting an "
+    "already-rotated token is treated as a theft signal and kills the successor chain (one hop). "
+    "`/auth/logout` revokes, idempotently.",
+    "**Per-IP rate limiting** on the auth group: a fixed window of 10 requests/minute, then 429 "
+    "`rate.too_many_requests` - brute force gets slow before it gets lucky.",
+    "**Idempotency keys** on mutating endpoints: an `Idempotency-Key` header makes retries safe - the first "
+    "execution records the body hash, status and response; a same-payload retry replays it byte-for-byte. "
+    "A different payload on the same key is 422; a concurrent duplicate is 409 (unique (Key, Scope) index "
+    "plus insert-race handling).",
+])
 
 h2("4.11 Persistence & Schema Conventions")
 decision(
@@ -395,7 +413,7 @@ decision(
     "Unit tests pin aggregate invariants (state machine, label caps, comment rules, events). Integration tests "
     "boot the real app with `WebApplicationFactory` against a private SQLite in-memory database per test class, "
     "exercising routing, model binding, JWT, the MediatR pipeline, EF Core and the outbox end-to-end - with "
-    "assertions on 400/401/403/404/422 semantics. 73 tests total.",
+    "assertions on 400/401/403/404/422 semantics. 87 tests total.",
     "integration tests are slower than pure unit tests; bought confidence that the HTTP surface actually behaves.")
 
 h2("4.15 CI Design")
@@ -417,10 +435,12 @@ bullets([
 # ---------------------------------------------------------------- 5
 h1("5. Verification & Evidence")
 bullets([
-    "**73 tests**, all green: 49 original (domain invariants + integration flows incl. 401/403/404/400/422) "
-    "and 24 new (comments 11, labels & search 13).",
-    "**CI**: every push/PR to `main` builds Release and runs the suite on .NET 9; the feature PR was iterated "
-    "to green through three real CI failures (snapshot API misuse, an EF translation failure, then full pass).",
+    "**87 tests**, all green: 49 original (domain invariants + integration flows incl. 401/403/404/400/422), "
+    "24 from the comments/labels wave, 6 from the concurrency wave (outbox leasing, number claims) and "
+    "8 from the auth wave (rotation, reuse kill, logout, brute-force 429, idempotent replay).",
+    "**CI**: every push/PR to `main` builds Release and runs the suite on .NET 9; each wave was iterated "
+    "to green through real CI failures (snapshot API misuse, an EF translation failure, a namespace typo), "
+    "with TRX-parsed `::error` annotations surfacing failing test names in the PR checks UI.",
     "**Live-run evidence** (original build): registration -> project -> task -> valid/invalid transitions verified "
     "over HTTP against a running instance; the `OutboxMessages` table was inspected afterwards - 5 events, "
     "all processed, 0 retries.",
@@ -429,37 +449,50 @@ bullets([
 ])
 
 # ---------------------------------------------------------------- 6
-h1("6. Known Limitations & Next Steps")
+h1("6. Hardening Review - Findings and Status")
+p("The engineering review's findings were treated as acceptance criteria. Status as of PR #4:")
 table(
-    ["Limitation", "Impact", "Recommended fix"],
+    ["Finding", "Status", "What was done"],
     [
         ["Outbox dispatcher has no lease; two instances could relay the same row",
-         "at-least-once -> possible duplicate handling; handlers must stay idempotent",
-         "add ProcessingOn/Owner columns; claim rows with UPDATE ... WHERE ProcessedOn IS NULL and use the affected-row count as the claim"],
-        ["Task numbering is COUNT(*)+1",
-         "two concurrent creates can race for the same number (fails loudly via unique index, never corrupts)",
-         "DB sequence/serial column per project, or a conditional insert with retry"],
-        ["Plain-column FKs have no DB constraints",
-         "no referential integrity for TaskItem.ProjectId, comment TaskItemId/AuthorId",
-         "optional: add FK constraints in a follow-up migration if stricter integrity is wanted"],
+         "CLOSED (PR #3)",
+         "ProcessingOn/Owner columns; rows claimed with a conditional UPDATE and a 2-minute lease; five attempts then dead-letter (MarkDead)"],
+        ["Task numbering is COUNT(*)+1 under concurrency",
+         "CLOSED (PR #3)",
+         "Per-project NextTaskNumber claimed with atomic UPDATEs and bounded retry; unique index remains the arbiter"],
+        ["No refresh tokens / revocation; short-lived access tokens only",
+         "CLOSED (PR #4)",
+         "Rotating refresh tokens (SHA-256 at rest, 7-day lifetime) with reuse detection and successor-chain kill; idempotent logout"],
+        ["No rate limiting on auth endpoints",
+         "CLOSED (PR #4)",
+         "Fixed window, 10 requests/minute per IP on /api/auth/* -> 429 rate.too_many_requests"],
+        ["No idempotency keys on command endpoints",
+         "CLOSED (PR #4)",
+         "Idempotency-Key header: stored response replayed for same payload (422 on mismatch, 409 on concurrent duplicate)"],
+        ["Unique constraints at the database level",
+         "CLOSED (PR #3/#4)",
+         "Unique indexes on (ProjectId, TaskNumber), RefreshTokens.TokenHash, IdempotencyKeys (Key, Scope)"],
     ],
-    (48, 52, 66),
+    (48, 26, 92),
 )
-p("Feature candidates beyond those: a project activity feed straight from the outbox stream, refresh tokens "
-  "and password rotation, project archiving, and label rename/merge tooling.")
+p("Still open, and honest about it: a dead-letter view and redelivery flow for outbox rows; request-size "
+  "limits and rate-limit coverage beyond auth; whole-family revocation in one step (today the reuse kill "
+  "is one hop); end-to-end delivery de-dup on the webhook consumer side. Feature candidates beyond those: "
+  "a project activity feed straight from the outbox stream, project archiving, and label rename/merge tooling.")
 
 # ---------------------------------------------------------------- 7
 h1("7. Appendix A - API Surface")
 table(
     ["Method & path", "Who", "Notes"],
     [
-        ["POST /api/auth/register | login", "anonymous", "JWT issued; no account enumeration"],
+        ["POST /api/auth/register | login", "anonymous", "JWT access + refresh pair; no account enumeration"],
+        ["POST /api/auth/refresh | logout", "anonymous (token in body)", "rotate / revoke; reuse detection"],
         ["GET /api/users/me", "authenticated", "profile"],
         ["POST /api/projects", "authenticated", "key auto-derived, unique"],
         ["GET /api/projects", "member (implicit)", "paged, with task counts"],
         ["GET /api/projects/{id}", "member", "non-members get 404"],
         ["POST/DELETE .../members", "Owner/Admin", "add by email; owner cannot be removed (422)"],
-        ["POST .../tasks", "writer", "per-project number TF-n"],
+        ["POST .../tasks", "writer", "per-project number TF-n; honours Idempotency-Key"],
         ["GET .../tasks", "member", "filter: status, assignee, search, labelId; paged"],
         ["GET .../tasks/{n}", "member", "single task with labels"],
         ["PUT .../tasks/{n}", "writer", "title/description/priority/due date"],
@@ -483,6 +516,11 @@ table(
     [
         ["auth.invalid_credentials", "400", "wrong email or password (uniform)"],
         ["auth.duplicate_email", "400", "registration with an existing email"],
+        ["auth.invalid_refresh_token", "400", "refresh token unknown, expired or revoked"],
+        ["auth.refresh_token_reuse", "400", "rotated token replayed (theft signal; successor killed)"],
+        ["rate.too_many_requests", "429", "auth rate limit exceeded (10/min per IP)"],
+        ["idempotency.payload_mismatch", "422", "same Idempotency-Key, different payload"],
+        ["idempotency.in_flight", "409", "duplicate concurrent with the original request"],
         ["projects.not_found / tasks.not_found", "404", "missing - or not yours (no disclosure)"],
         ["projects.cannot_remove_owner", "422", "owner removal attempted"],
         ["projects.duplicate_key", "400", "project key collision"],
@@ -504,7 +542,11 @@ bullets([
     "migration, README).",
     "**PR #2** - GitHub Actions CI; task comments; labels & search; migration `AddCommentsAndLabels`; "
     "24 new tests; README updates. Iterated to a green pipeline via the CI annotation feedback loop.",
-    "Both merged into `main` of `github.com/LottaCodr/Taskforce` (December 2026).",
+    "**PR #3** - concurrency hardening: outbox leasing and conditional claims (with dead-lettering), "
+    "atomic per-project task numbering; migration `AddOutboxLeaseAndProjectSequence`; 6 new tests.",
+    "**PR #4** - auth hardening: rotating refresh tokens with reuse detection, per-IP rate limiting on "
+    "auth, Idempotency-Key replay protection on mutating endpoints; migration `AddAuthHardening`; 8 new tests.",
+    "PRs #1-#3 merged; PR #4 green in CI (87 tests), December 2026.",
 ])
 
 pdf.output("/home/user/Taskforce/briefing/TaskForge-Project-Briefing.pdf")

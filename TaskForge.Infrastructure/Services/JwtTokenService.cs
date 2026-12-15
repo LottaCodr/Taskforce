@@ -1,5 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
@@ -38,4 +39,7 @@ public sealed class JwtTokenService : ITokenService
 
         return new TokenResult(new JwtSecurityTokenHandler().WriteToken(token), expires);
     }
+
+    public string GenerateRefreshToken() =>
+        Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
 }

@@ -2,7 +2,7 @@
 
 A production-shaped, multi-project task management service built with Clean
 Architecture, CQRS and the transactional outbox pattern. It compiles, it is
-tested (79 tests), and it runs — every push and pull request to `main` is
+tested (87 tests), and it runs — every push and pull request to `main` is
 built and tested by GitHub Actions CI.
 
 ---
@@ -63,6 +63,14 @@ persistence only through `IApplicationDbContext`, auth only through
 - `POST /api/auth/login` — constant failure mode for "unknown email" and "wrong
   password" (no account enumeration).
 - `GET /api/users/me` — authenticated profile.
+- `POST /api/auth/refresh` — rotate a refresh token for a new access + refresh
+  pair (7-day lifetime, SHA-256 hashed at rest; presenting a rotated token is
+  treated as reuse and kills the successor chain).
+- `POST /api/auth/logout` — revoke a refresh token (idempotent).
+- Auth endpoints are rate limited per IP (10/min, 429 `rate.too_many_requests`).
+- Mutating endpoints honour an `Idempotency-Key` header: a retry with the same
+  payload replays the stored response instead of executing twice (422 on
+  payload mismatch, 409 while a duplicate is in flight).
 
 **Projects**
 - `POST /api/projects` — key auto-derived from the name (`Task Forge` → `TF`),
@@ -177,7 +185,7 @@ HTTP → ExceptionHandlingMiddleware → auth → endpoint (minimal API)
 
 ```
 dotnet build TaskForge.sln     # builds clean, 0 warnings
-dotnet test  TaskForge.sln     # 79 tests, all passing
+dotnet test  TaskForge.sln     # 87 tests, all passing
 ```
 
 CI (`.github/workflows/ci.yml`) runs the same build + test on every push and
@@ -315,9 +323,8 @@ curl -s -X POST localhost:5000/api/projects \
 
 ## 9. Production hardening checklist (what I would do next)
 
-- Refresh tokens + token revocation, or short-lived tokens with a refresh endpoint.
-- Rate limiting and request-size limits on auth endpoints.
-- Idempotency keys on command endpoints.
+- Refresh-token family revocation across every device (today the reuse kill is one hop).
+- Request-size limits on endpoints (per-IP rate limiting on auth is in place).
 - A dead-letter view over outbox rows marked unrecoverable (the dispatcher
   already dead-letters them with their error).
 - Structured logging with correlation ids; OpenTelemetry tracing/metrics.

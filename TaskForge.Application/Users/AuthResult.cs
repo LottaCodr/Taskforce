@@ -5,4 +5,5 @@ public sealed record AuthResult(
     string Email,
     string DisplayName,
     string Token,
-    DateTime ExpiresAt);
+    DateTime ExpiresAt,
+    string RefreshToken);

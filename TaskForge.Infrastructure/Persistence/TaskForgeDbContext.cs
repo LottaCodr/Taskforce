@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using TaskForge.Application.Common.Abstractions;
+using TaskForge.Application.Common.Idempotency;
 using TaskForge.Application.Common.Outbox;
 using TaskForge.Domain.Common;
 using TaskForge.Domain.Comments;
@@ -39,6 +40,10 @@ public class TaskForgeDbContext : DbContext, IApplicationDbContext
     public DbSet<TaskComment> TaskComments => Set<TaskComment>();
 
     public DbSet<Label> Labels => Set<Label>();
+
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+
+    public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
 
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 

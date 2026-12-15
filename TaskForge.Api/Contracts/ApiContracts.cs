@@ -4,6 +4,10 @@ public record RegisterUserRequest(string Email, string DisplayName, string Passw
 
 public record LoginUserRequest(string Email, string Password);
 
+public record RefreshRequest(string RefreshToken);
+
+public record LogoutRequest(string RefreshToken);
+
 public record CreateProjectRequest(string Name, string? Key);
 
 public record AddProjectMemberRequest(string Email, ProjectRole Role);

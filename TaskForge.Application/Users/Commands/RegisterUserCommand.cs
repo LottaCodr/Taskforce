@@ -69,7 +69,18 @@ public sealed class RegisterUserCommandHandler : IRequestHandler<RegisterUserCom
         await _db.SaveChangesAsync(cancellationToken);
 
         var token = _tokenService.GenerateToken(user.Id, user.Email, user.DisplayName);
+        var refreshToken = _tokenService.GenerateRefreshToken();
 
-        return Result.Success(new AuthResult(user.Id, user.Email, user.DisplayName, token.Token, token.ExpiresAt));
+        _db.RefreshTokens.Add(new RefreshToken
+        {
+            UserId = user.Id,
+            TokenHash = RefreshToken.Hash(refreshToken),
+            CreatedAt = _dateTime.UtcNow,
+            ExpiresAt = _dateTime.UtcNow.Add(RefreshToken.Lifetime)
+        });
+
+        await _db.SaveChangesAsync(cancellationToken);
+
+        return Result.Success(new AuthResult(user.Id, user.Email, user.DisplayName, token.Token, token.ExpiresAt, refreshToken));
     }
 }

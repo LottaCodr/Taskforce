@@ -9,6 +9,10 @@ public static class AuthErrors
     public static readonly Error DuplicateEmail = new("auth.duplicate_email", "A user with this email already exists.");
 
     public static readonly Error InvalidToken = new("auth.invalid_token", "The access token is invalid or has expired.");
+
+    public static readonly Error InvalidRefreshToken = new("auth.invalid_refresh_token", "The refresh token is invalid, expired or revoked.");
+
+    public static readonly Error RefreshTokenReuse = new("auth.refresh_token_reuse", "This refresh token has already been rotated; sign in again.");
 }
 
 public static class ProjectErrors

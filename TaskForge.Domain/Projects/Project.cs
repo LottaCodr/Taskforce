@@ -20,6 +20,13 @@ public class Project : Entity
 
     public DateTime CreatedAt { get; private set; }
 
+    /// <summary>
+    /// The number the next task will receive (starts at 1). Claimed
+    /// atomically with a conditional UPDATE, so racing creates can never
+    /// collide and numbers are never reused.
+    /// </summary>
+    public int NextTaskNumber { get; private set; }
+
     private readonly List<ProjectMember> _members = new();
 
     public IReadOnlyCollection<ProjectMember> Members => _members.AsReadOnly();
@@ -35,7 +42,8 @@ public class Project : Entity
             Name = name,
             Key = key.ToUpperInvariant(),
             OwnerId = ownerId,
-            CreatedAt = createdAt
+            CreatedAt = createdAt,
+            NextTaskNumber = 1
         };
 
         project._members.Add(new ProjectMember(project.Id, ownerId, ProjectRole.Owner, createdAt));

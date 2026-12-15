@@ -17,6 +17,12 @@ public class OutboxMessage
 
     public DateTime? ProcessedOn { get; set; }
 
+    /// <summary>When a dispatcher instance claimed this row for processing.</summary>
+    public DateTime? ProcessingOn { get; set; }
+
+    /// <summary>Identity of the dispatcher instance holding the lease.</summary>
+    public string? Owner { get; set; }
+
     public string? Error { get; set; }
 
     public int RetryCount { get; set; }

@@ -61,9 +61,38 @@ public sealed class CreateTaskCommandHandler : IRequestHandler<CreateTaskCommand
             throw new ForbiddenException(TaskErrors.NoWritePermission.Message);
         }
 
-        // Sequential per-project numbering. A unique index on (ProjectId, TaskNumber)
-        // makes the database the final arbiter if two requests race.
-        var sequence = await _db.Tasks.CountAsync(t => t.ProjectId == project.Id, cancellationToken) + 1;
+        // Per-project numbering claimed from the project's sequence column.
+        // The conditional UPDATE (affected-row count as arbiter) makes the
+        // database the final judge: two racing requests cannot claim the same
+        // number, and a number is never reused. The unique index on
+        // (ProjectId, TaskNumber) remains as a hard backstop.
+        var sequence = 0;
+
+        for (var attempt = 0; attempt < 5 && sequence == 0; attempt++)
+        {
+            var current = await _db.Projects
+                .AsNoTracking()
+                .Where(p => p.Id == project.Id)
+                .Select(p => p.NextTaskNumber)
+                .FirstAsync(cancellationToken);
+
+            var claimed = await _db.Projects
+                .Where(p => p.Id == project.Id && p.NextTaskNumber == current)
+                .ExecuteUpdateAsync(
+                    s => s.SetProperty(p => p.NextTaskNumber, current + 1),
+                    cancellationToken);
+
+            if (claimed == 1)
+            {
+                sequence = current;
+            }
+        }
+
+        if (sequence == 0)
+        {
+            throw new InvalidOperationException(
+                $"Could not claim a task number for project {project.Id} after 5 attempts.");
+        }
 
         var task = TaskItem.Create(
             project.Id,

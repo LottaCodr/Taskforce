@@ -256,6 +256,21 @@ namespace TaskForge.Infrastructure.Persistence.Migrations
                     b.ToTable("Users", (string)null);
                 });
 
+            modelBuilder.Entity("TaskLabels", b =>
+                {
+                    b.Property<int>("LabelId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("TaskItemId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("TaskItemId", "LabelId");
+
+                    b.HasIndex("LabelId");
+
+                    b.ToTable("TaskLabels", (string)null);
+                });
+
             modelBuilder.Entity("TaskForge.Domain.Projects.ProjectMember", b =>
                 {
                     b.HasOne("TaskForge.Domain.Projects.Project", null)
@@ -265,23 +280,19 @@ namespace TaskForge.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("TaskForge.Domain.Tasks.TaskItem", b =>
+            modelBuilder.Entity("TaskLabels", b =>
                 {
-                    b.HasMany("TaskForge.Domain.Labels.Label", "Labels")
+                    b.HasOne("TaskForge.Domain.Labels.Label", null)
                         .WithMany()
-                        .UsingEntity<Dictionary<string, object>>(
-                            "TaskLabels",
-                            l => l.HasOne("TaskForge.Domain.Labels.Label", null).WithMany()
-                                .HasForeignKey("LabelId")
-                                .OnDelete(DeleteBehavior.Cascade),
-                            j => j.HasOne("TaskForge.Domain.Tasks.TaskItem", null).WithMany()
-                                .HasForeignKey("TaskItemId")
-                                .OnDelete(DeleteBehavior.Cascade),
-                            j =>
-                            {
-                                j.HasKey("TaskItemId", "LabelId");
-                                j.ToTable("TaskLabels", (string)null);
-                            });
+                        .HasForeignKey("LabelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TaskForge.Domain.Tasks.TaskItem", null)
+                        .WithMany()
+                        .HasForeignKey("TaskItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("TaskForge.Domain.Projects.Project", b =>

@@ -1,5 +1,6 @@
 using TaskForge.Domain.Common;
 using TaskForge.Domain.Enums;
+using TaskForge.Domain.Labels;
 using TaskForge.Domain.Tasks.Events;
 
 namespace TaskForge.Domain.Tasks;
@@ -34,6 +35,10 @@ public class TaskItem : Entity
     public DateTime UpdatedAt { get; private set; }
 
     public DateTime? CompletedAt { get; private set; }
+
+    private readonly List<Label> _labels = new();
+
+    public IReadOnlyCollection<Label> Labels => _labels.AsReadOnly();
 
     private TaskItem()
     {
@@ -108,6 +113,32 @@ public class TaskItem : Entity
         Description = description;
         Priority = priority;
         DueDate = dueDate;
+        UpdatedAt = at;
+    }
+
+    /// <summary>
+    /// Replaces the label set. Like <see cref="UpdateDetails"/>, this is a
+    /// metadata change and stays silent; the guard against runaway labelling
+    /// lives here so no entry point can bypass it.
+    /// </summary>
+    public void SetLabels(IReadOnlyCollection<Label> labels, DateTime at)
+    {
+        if (labels.Count > Label.MaxLabelsPerTask)
+        {
+            throw new DomainException($"A task can have at most {Label.MaxLabelsPerTask} labels.");
+        }
+
+        // Identity comparison: EF hands out one instance per row, so an
+        // unchanged set can be recognised without depending on generated ids.
+        var unchanged = _labels.Count == labels.Count && _labels.All(labels.Contains);
+
+        if (unchanged)
+        {
+            return;
+        }
+
+        _labels.Clear();
+        _labels.AddRange(labels);
         UpdatedAt = at;
     }
 }

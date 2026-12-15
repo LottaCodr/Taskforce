@@ -68,7 +68,9 @@ public sealed class MoveTaskCommandHandler : IRequestHandler<MoveTaskCommand, Re
             .FirstOrDefaultAsync(p => p.Id == projectId, cancellationToken)
             ?? throw new NotFoundException($"Project with id '{projectId}' was not found.");
 
-        var task = await _db.Tasks.FirstOrDefaultAsync(
+        var task = await _db.Tasks
+            .Include(t => t.Labels)
+            .FirstOrDefaultAsync(
             t => t.ProjectId == projectId && t.TaskNumber == taskNumber,
             cancellationToken)
             ?? throw new NotFoundException($"Task '{project.Key}-{taskNumber}' was not found.");

@@ -34,6 +34,7 @@ public sealed class GetTaskByIdQueryHandler : IRequestHandler<GetTaskByIdQuery, 
 
         var task = await _db.Tasks
             .AsNoTracking()
+            .Include(t => t.Labels)
             .FirstOrDefaultAsync(
                 t => t.ProjectId == request.ProjectId && t.TaskNumber == request.TaskNumber,
                 cancellationToken)

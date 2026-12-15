@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using TaskForge.Application.Common.Outbox;
+using TaskForge.Domain.Comments;
+using TaskForge.Domain.Labels;
 using TaskForge.Domain.Projects;
 using TaskForge.Domain.Tasks;
 using TaskForge.Domain.Users;
@@ -20,6 +22,10 @@ public interface IApplicationDbContext
     DbSet<ProjectMember> ProjectMembers { get; }
 
     DbSet<TaskItem> Tasks { get; }
+
+    DbSet<TaskComment> TaskComments { get; }
+
+    DbSet<Label> Labels { get; }
 
     DbSet<OutboxMessage> OutboxMessages { get; }
 

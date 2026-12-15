@@ -1,6 +1,8 @@
 using MediatR;
 using TaskForge.Api.Contracts;
 using TaskForge.Application.Common.Models;
+using TaskForge.Application.Labels;
+using TaskForge.Application.Labels.Commands;
 using TaskForge.Application.Tasks;
 using TaskForge.Application.Tasks.Commands;
 using TaskForge.Application.Tasks.Queries;
@@ -39,18 +41,20 @@ public static class TaskEndpoints
                 ISender mediator,
                 TaskStatus? status,
                 int? assigneeId,
+                string? search,
+                int? labelId,
                 int? page,
                 int? pageSize,
                 CancellationToken cancellationToken) =>
             {
                 var result = await mediator.Send(
-                    new GetProjectTasksQuery(projectId, status, assigneeId, page ?? 1, pageSize ?? 20),
+                    new GetProjectTasksQuery(projectId, status, assigneeId, search, labelId, page ?? 1, pageSize ?? 20),
                     cancellationToken);
 
                 return result.ToOk();
             })
             .WithName("GetProjectTasks")
-            .WithSummary("List a project's tasks, optionally filtered by status and assignee.")
+            .WithSummary("List a project's tasks, optionally filtered by status, assignee, text search and label.")
             .Produces<PagedList<TaskSummaryResult>>(StatusCodes.Status200OK);
 
         group.MapGet(
@@ -128,6 +132,25 @@ public static class TaskEndpoints
             })
             .WithName("UpdateTask")
             .WithSummary("Update a task's title, description, priority and due date.")
+            .Produces<TaskResult>(StatusCodes.Status200OK);
+
+        group.MapPut(
+            "/{taskNumber:int}/labels",
+            async (
+                int projectId,
+                int taskNumber,
+                SetTaskLabelsRequest request,
+                ISender mediator,
+                CancellationToken cancellationToken) =>
+            {
+                var result = await mediator.Send(
+                    new SetTaskLabelsCommand(projectId, taskNumber, request.LabelIds),
+                    cancellationToken);
+
+                return result.ToOk();
+            })
+            .WithName("SetTaskLabels")
+            .WithSummary("Replace a task's label set. All labels must belong to the project.")
             .Produces<TaskResult>(StatusCodes.Status200OK);
 
         return app;

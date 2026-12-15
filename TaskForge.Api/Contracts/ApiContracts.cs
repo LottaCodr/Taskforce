@@ -25,3 +25,11 @@ public record UpdateTaskRequest(
 public record MoveTaskRequest(TaskStatus TargetStatus);
 
 public record AssignTaskRequest(string? AssigneeEmail);
+
+public record AddCommentRequest(string Body);
+
+public record UpdateCommentRequest(string Body);
+
+public record SetTaskLabelsRequest(IReadOnlyCollection<int> LabelIds);
+
+public record CreateLabelRequest(string Name, string? Color);

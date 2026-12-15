@@ -114,6 +114,8 @@ app.MapAuthEndpoints();
 app.MapUserEndpoints();
 app.MapProjectEndpoints();
 app.MapTaskEndpoints();
+app.MapCommentEndpoints();
+app.MapLabelEndpoints();
 
 app.MapGet(
     "/health",

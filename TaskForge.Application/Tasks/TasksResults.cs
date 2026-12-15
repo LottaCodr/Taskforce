@@ -1,3 +1,5 @@
+using TaskForge.Application.Labels;
+
 namespace TaskForge.Application.Tasks;
 
 public sealed record TaskResult(
@@ -13,7 +15,8 @@ public sealed record TaskResult(
     DateTime? DueDate,
     DateTime CreatedAt,
     DateTime UpdatedAt,
-    DateTime? CompletedAt);
+    DateTime? CompletedAt,
+    IReadOnlyList<LabelResult> Labels);
 
 public sealed record TaskSummaryResult(
     int ProjectId,
@@ -24,4 +27,5 @@ public sealed record TaskSummaryResult(
     string Priority,
     int? AssigneeId,
     DateTime? DueDate,
-    DateTime UpdatedAt);
+    DateTime UpdatedAt,
+    IReadOnlyList<LabelResult> Labels);

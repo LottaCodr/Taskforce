@@ -83,6 +83,24 @@ persistence only through `IApplicationDbContext`, auth only through
 - `PATCH .../tasks/{n}/status` — workflow-enforced transitions (422 on violation).
 - `PATCH .../tasks/{n}/assignee` — assign a project member, or unassign.
 - `PUT .../tasks/{n}` — update title/description/priority/due date.
+- `PUT .../tasks/{n}/labels` — replace the task's label set (labels must belong
+  to the project; max 20 per task).
+- `GET .../tasks?search=&labelId=` — task list filtered by title/description
+  text and/or by label, on top of the status/assignee filters.
+
+**Comments**
+- `POST /api/projects/{id}/tasks/{n}/comments` — comment as a writing role;
+  body trimmed and validated (max 2000 chars).
+- `GET .../comments` — chronological, paged.
+- `PUT .../comments/{id}` — edit; **author only**.
+- `DELETE .../comments/{id}` — delete; the author or a project Owner/Admin.
+
+**Labels**
+- `POST /api/projects/{id}/labels` — create (Owner/Admin); name unique per
+  project, optional color.
+- `GET /api/projects/{id}/labels` — list, ordered by name.
+- `DELETE /api/projects/{id}/labels/{labelId}` — delete and detach from every
+  task (Owner/Admin).
 
 **Workflow (the actual business rules)**
 ```

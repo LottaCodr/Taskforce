@@ -1,6 +1,5 @@
 using System.Text.Json;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -13,15 +12,22 @@ namespace TaskForge.Infrastructure.Persistence.Outbox;
 ///
 /// The write side (state + outbox row in one transaction) is the source of
 /// truth; this reader only turns rows into notifications and marks them
-/// processed. Swap this class for a queue poller (RabbitMQ, Service Bus,
-/// Kafka) without touching a single handler — that is the point of the outbox.
+/// processed. Every row is claimed through <see cref="OutboxQueue"/> with a
+/// lease, so multiple dispatcher instances (or a crashed-and-restarted one)
+/// cannot relay the same event twice. Swap this class for a queue poller
+/// (RabbitMQ, Service Bus, Kafka) without touching a single handler — that is
+/// the point of the outbox.
 /// </summary>
 public sealed class OutboxDispatcher : BackgroundService
 {
-    private static readonly int MaxRetries = 5;
+    private const int BatchSize = 20;
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<OutboxDispatcher> _logger;
+
+    /// <summary>Stable per-process identity, recorded on every lease.</summary>
+    private readonly string _owner = $"{Environment.MachineName}:{Guid.NewGuid():N}";
+
     private readonly TimeSpan _interval = TimeSpan.FromSeconds(2);
 
     public OutboxDispatcher(
@@ -55,21 +61,26 @@ public sealed class OutboxDispatcher : BackgroundService
 
         var db = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
         var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+        var queue = new OutboxQueue(db);
 
-        var pending = await db.OutboxMessages
-            .Where(m => m.ProcessedOn == null && m.RetryCount < MaxRetries)
-            .OrderBy(m => m.Id)
-            .Take(20)
-            .ToListAsync(cancellationToken);
-
-        foreach (var message in pending)
+        for (var i = 0; i < BatchSize; i++)
         {
+            var message = await queue.ClaimNextAsync(_owner, DateTime.UtcNow, cancellationToken);
+
+            if (message is null)
+            {
+                break;
+            }
+
             var eventType = Type.GetType(message.Type);
 
             if (eventType is null)
             {
-                message.Error = $"Unknown event type '{message.Type}'.";
-                message.ProcessedOn = DateTime.UtcNow;
+                await queue.MarkDeadAsync(
+                    message.Id,
+                    $"Unknown event type '{message.Type}'.",
+                    DateTime.UtcNow,
+                    cancellationToken);
                 continue;
             }
 
@@ -77,8 +88,11 @@ public sealed class OutboxDispatcher : BackgroundService
 
             if (domainEvent is null)
             {
-                message.Error = "Event payload could not be deserialized.";
-                message.ProcessedOn = DateTime.UtcNow;
+                await queue.MarkDeadAsync(
+                    message.Id,
+                    "Event payload could not be deserialized.",
+                    DateTime.UtcNow,
+                    cancellationToken);
                 continue;
             }
 
@@ -86,26 +100,21 @@ public sealed class OutboxDispatcher : BackgroundService
             {
                 await mediator.Publish(domainEvent, cancellationToken);
 
-                message.ProcessedOn = DateTime.UtcNow;
-                message.Error = null;
+                await queue.MarkProcessedAsync(message.Id, DateTime.UtcNow, cancellationToken);
 
                 _logger.LogDebug("Dispatched {EventType} ({MessageId})", message.Type, message.Id);
             }
             catch (Exception ex)
             {
-                message.RetryCount++;
-                message.Error = ex.Message;
+                await queue.ReleaseAsync(message.Id, ex.Message, cancellationToken);
 
                 _logger.LogWarning(
                     ex,
-                    "Failed to dispatch {EventType} ({MessageId}); retry {RetryCount}/{MaxRetries}",
+                    "Failed to dispatch {EventType} ({MessageId}); lease released for retry (cap {MaxRetries})",
                     message.Type,
                     message.Id,
-                    message.RetryCount,
-                    MaxRetries);
+                    OutboxQueue.MaxRetries);
             }
         }
-
-        await db.SaveChangesAsync(cancellationToken);
     }
 }

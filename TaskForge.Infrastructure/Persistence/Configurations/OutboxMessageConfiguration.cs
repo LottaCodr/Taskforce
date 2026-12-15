@@ -16,6 +16,9 @@ public class OutboxMessageConfiguration : IEntityTypeConfiguration<OutboxMessage
             .IsRequired()
             .HasMaxLength(512);
 
+        builder.Property(x => x.Owner)
+            .HasMaxLength(128);
+
         builder.Property(x => x.Payload)
             .IsRequired();
 

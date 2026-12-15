@@ -176,4 +176,35 @@ public class TaskEndpointsTests : IDisposable
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
+
+    [Fact]
+    public async Task Task_numbers_are_claimed_sequentially_from_the_project_sequence()
+    {
+        var (client, project) = await CreateOwnerWithProjectAsync();
+
+        var (first, _) = await TestHelpers.CreateTaskAsync(client, project.Id, "One");
+        var (second, _) = await TestHelpers.CreateTaskAsync(client, project.Id, "Two");
+        var (third, _) = await TestHelpers.CreateTaskAsync(client, project.Id, "Three");
+
+        Assert.Equal("TF-1", first.Key);
+        Assert.Equal("TF-2", second.Key);
+        Assert.Equal("TF-3", third.Key);
+    }
+
+    [Fact]
+    public async Task Each_project_numbers_its_tasks_independently()
+    {
+        var (client, project) = await CreateOwnerWithProjectAsync();
+
+        await TestHelpers.CreateTaskAsync(client, project.Id, "One");
+        await TestHelpers.CreateTaskAsync(client, project.Id, "Two");
+
+        // A second project starts its own sequence at 1.
+        var (other, response) = await TestHelpers.CreateProjectAsync(client, "Task Sequel", "TS");
+        response.EnsureSuccessStatusCode();
+
+        var (firstOfOther, _) = await TestHelpers.CreateTaskAsync(client, other.Id, "Fresh");
+
+        Assert.Equal("TS-1", firstOfOther.Key);
+    }
 }

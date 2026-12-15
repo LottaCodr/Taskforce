@@ -29,11 +29,18 @@ namespace TaskForge.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("OccurredOn")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Owner")
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Payload")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("ProcessedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ProcessingOn")
                         .HasColumnType("TEXT");
 
                     b.Property<int>("RetryCount")
@@ -130,6 +137,9 @@ namespace TaskForge.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("NextTaskNumber")
+                        .HasColumnType("INTEGER");
 
                     b.Property<int>("OwnerId")
                         .HasColumnType("INTEGER");

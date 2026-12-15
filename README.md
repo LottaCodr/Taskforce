@@ -2,7 +2,7 @@
 
 A production-shaped, multi-project task management service built with Clean
 Architecture, CQRS and the transactional outbox pattern. It compiles, it is
-tested (73 tests), and it runs — every push and pull request to `main` is
+tested (79 tests), and it runs — every push and pull request to `main` is
 built and tested by GitHub Actions CI.
 
 ---
@@ -76,9 +76,11 @@ persistence only through `IApplicationDbContext`, auth only through
   be removed (422).
 
 **Tasks**
-- `POST /api/projects/{id}/tasks` — per-project sequential numbering (`TF-1`),
-  unique index on `(ProjectId, TaskNumber)` as the race arbiter.
-- `GET /api/projects/{id}/tasks` — paged, filterable by status and assignee.
+- `POST /api/projects/{id}/tasks` — per-project sequential numbering (`TF-1`)
+  claimed from the project's task sequence; the unique index on
+  `(ProjectId, TaskNumber)` is the hard backstop.
+- `GET /api/projects/{id}/tasks` — paged, filterable by status, assignee,
+  text search and label.
 - `GET /api/projects/{id}/tasks/{n}` — single task.
 - `PATCH .../tasks/{n}/status` — workflow-enforced transitions (422 on violation).
 - `PATCH .../tasks/{n}/assignee` — assign a project member, or unassign.
@@ -175,7 +177,7 @@ HTTP → ExceptionHandlingMiddleware → auth → endpoint (minimal API)
 
 ```
 dotnet build TaskForge.sln     # builds clean, 0 warnings
-dotnet test  TaskForge.sln     # 73 tests, all passing
+dotnet test  TaskForge.sln     # 79 tests, all passing
 ```
 
 CI (`.github/workflows/ci.yml`) runs the same build + test on every push and
@@ -242,16 +244,20 @@ pull request targeting `main`, and reports failed tests as annotations.
   the queue. When we outgrow it, the dispatcher is the single class that
   changes; nothing else moves. That is exactly the boundary I want.
 
-**Honest limitations I would flag in the review (and how I would close them)**
+**Concurrency hardening (the two limitations from the review, closed)**
 
-- The dispatcher processes rows without a `SELECT ... FOR UPDATE`/lease, so two
-  instances could relay the same event. Handlers must be idempotent. For true
-  multi-instance safety, add a lease column (`ProcessingOn`, `Owner`) with
-  `UPDATE ... WHERE Id = @id AND ProcessedOn IS NULL` and treat the affected-row
-  count as the claim.
-- Per-project task numbering is `COUNT(*) + 1`. The unique index on
-  `(ProjectId, TaskNumber)` makes a collision fail loudly rather than corrupt
-  data; the next step is a DB sequence/serial column or a conditional insert.
+- **Outbox leasing.** Each row is claimed with `ProcessingOn`/`Owner` lease
+  columns through a conditional `UPDATE ... WHERE ProcessedOn IS NULL AND
+  (ProcessingOn IS NULL OR ProcessingOn < cutoff)`; the affected-row count is
+  the claim, so two dispatcher instances can never relay the same event. A
+  crashed instance simply stops renewing: its lease expires (2 minutes) and
+  another instance reclaims the row. Failed dispatches release the lease and
+  count a retry; unrecoverable rows are dead-lettered with their error.
+- **Task numbering.** Numbers are claimed from a per-project `NextTaskNumber`
+  column with a conditional UPDATE (affected-row count as arbiter) and a
+  bounded retry. Racing creates cannot collide, numbers are never reused, and
+  the unique index on `(ProjectId, TaskNumber)` remains as a hard backstop.
+  The column backfills from existing task counts on migration.
 
 ---
 
@@ -312,8 +318,9 @@ curl -s -X POST localhost:5000/api/projects \
 - Refresh tokens + token revocation, or short-lived tokens with a refresh endpoint.
 - Rate limiting and request-size limits on auth endpoints.
 - Idempotency keys on command endpoints.
-- Outbox lease/claim for multi-instance dispatch, and a dead-letter view.
+- A dead-letter view over outbox rows marked unrecoverable (the dispatcher
+  already dead-letters them with their error).
 - Structured logging with correlation ids; OpenTelemetry tracing/metrics.
 - Integration tests against a real database provider (testcontainers), not only SQLite.
 - Health checks that verify the outbox lag, not just "process is up".
-- CI pipeline: build, test, `dotnet ef migrations has-pending-model-changes`, pack.
+- CI pipeline: extend the existing build/test workflow with `dotnet ef migrations has-pending-model-changes` and packing.
